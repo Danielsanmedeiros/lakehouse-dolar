@@ -3,6 +3,8 @@
 Projeto final do curso **Lakehouse Sísmico**: um lakehouse no Databricks Free Edition que leva a cotação do dólar
 da API do Banco Central até respostas prontas na camada Gold.
 
+Primeiro run completo do Job em 11/12/2026: 6 tasks verdes, 2m20s, todas as conferências batendo.
+
 ## A pergunta
 
 > **Como o dólar se comportou frente ao real desde 2015? Em que anos e meses ele mais subiu ou caiu, quando
