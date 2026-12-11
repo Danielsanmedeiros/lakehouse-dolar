@@ -1,0 +1,79 @@
+# Lakehouse do Dólar · o Job inteiro, versionado junto com os notebooks.
+# Caminhos relativos a este arquivo, com a extensão. Sem cluster declarado: roda em serverless (Free Edition).
+
+bundle:
+  name: lakehouse-dolar
+
+resources:
+  jobs:
+    pipeline_dolar:
+      name: pipeline_dolar
+      max_concurrent_runs: 1
+
+      # Parâmetros do Job: valem para todas as tasks de uma vez.
+      # "serie" NÃO fica aqui: parâmetro do Job sobrescreveria o base_parameters de cada task.
+      parameters:
+        - name: catalogo
+          default: "cambio"
+        - name: ano_inicio
+          default: "2015"
+        - name: extrair
+          default: "sim"
+
+      # Dias úteis às 14h de Brasília, depois que a PTAX do dia sai (por volta das 13h).
+      # Em mode: development o agendamento fica pausado de qualquer jeito.
+      schedule:
+        quartz_cron_expression: "0 0 14 ? * MON-FRI"
+        timezone_id: America/Sao_Paulo
+        pause_status: PAUSED
+
+      tasks:
+        - task_key: estrutura
+          notebook_task:
+            notebook_path: ./notebooks/00_estrutura.py
+
+        - task_key: bronze_dolar_venda
+          depends_on:
+            - task_key: estrutura
+          notebook_task:
+            notebook_path: ./notebooks/01_bronze_ingestao.py
+            base_parameters:
+              serie: "1"
+
+        - task_key: bronze_dolar_compra
+          depends_on:
+            - task_key: estrutura
+          notebook_task:
+            notebook_path: ./notebooks/01_bronze_ingestao.py
+            base_parameters:
+              serie: "10813"
+
+        - task_key: silver_dolar_venda
+          depends_on:
+            - task_key: bronze_dolar_venda
+          notebook_task:
+            notebook_path: ./notebooks/02_silver.py
+            base_parameters:
+              serie: "1"
+
+        # As duas séries fazem MERGE na mesma tabela: uma de cada vez,
+        # senão o segundo MERGE pode falhar com ConcurrentAppendException.
+        - task_key: silver_dolar_compra
+          depends_on:
+            - task_key: bronze_dolar_compra
+            - task_key: silver_dolar_venda
+          notebook_task:
+            notebook_path: ./notebooks/02_silver.py
+            base_parameters:
+              serie: "10813"
+
+        - task_key: gold
+          depends_on:
+            - task_key: silver_dolar_compra
+          notebook_task:
+            notebook_path: ./notebooks/03_gold.py
+
+targets:
+  dev:
+    mode: development
+    default: true
