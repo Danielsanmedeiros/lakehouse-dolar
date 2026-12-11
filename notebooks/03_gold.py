@@ -173,7 +173,7 @@ SELECT CAST(date_trunc('MONTH', v.data_cotacao) AS DATE)           AS mes,
        round(avg((v.valor_brl - c.valor_brl) / v.valor_brl) * 100, 4) AS spread_medio_pct,
        count_if(c.valor_brl > v.valor_brl)                         AS dias_compra_acima_da_venda
 FROM venda v
-JOIN compra c USING (data_cotacao)
+JOIN compra c ON c.data_cotacao = v.data_cotacao
 GROUP BY ALL
 ORDER BY mes
 """)
@@ -215,7 +215,7 @@ display(conf)
 
 conf_spread = spark.sql(f"""
 SELECT (SELECT count(*)
-        FROM {SILVER} v JOIN {SILVER} c USING (data_cotacao)
+        FROM {SILVER} v JOIN {SILVER} c ON c.data_cotacao = v.data_cotacao
         WHERE v.serie = 'dolar_venda' AND c.serie = 'dolar_compra'
           AND NOT v.dq_fora_da_faixa AND NOT c.dq_fora_da_faixa)            AS datas_com_as_duas_na_silver,
        sum(dias_com_as_duas)                                                AS dias_no_spread,
@@ -265,13 +265,18 @@ ORDER BY variacao_no_ano_pct DESC
 # COMMAND ----------
 
 display(spark.sql(f"""
-(SELECT 'maior alta' AS lado, mes, fechamento, variacao_mes_pct, amplitude_pct
- FROM {GOLD}.dolar_mensal WHERE serie = 'dolar_venda' AND variacao_mes_pct IS NOT NULL
- ORDER BY variacao_mes_pct DESC LIMIT 10)
-UNION ALL
-(SELECT 'maior queda', mes, fechamento, variacao_mes_pct, amplitude_pct
- FROM {GOLD}.dolar_mensal WHERE serie = 'dolar_venda' AND variacao_mes_pct IS NOT NULL
- ORDER BY variacao_mes_pct ASC LIMIT 10)
+WITH ranking AS (
+  SELECT mes, fechamento, variacao_mes_pct, amplitude_pct,
+         row_number() OVER (ORDER BY variacao_mes_pct DESC) AS pos_alta,
+         row_number() OVER (ORDER BY variacao_mes_pct ASC)  AS pos_queda
+  FROM {GOLD}.dolar_mensal
+  WHERE serie = 'dolar_venda' AND variacao_mes_pct IS NOT NULL
+)
+SELECT CASE WHEN pos_alta <= 10 THEN 'maior alta' ELSE 'maior queda' END AS lado,
+       mes, fechamento, variacao_mes_pct, amplitude_pct
+FROM ranking
+WHERE pos_alta <= 10 OR pos_queda <= 10
+ORDER BY variacao_mes_pct DESC
 """))
 
 # COMMAND ----------
