@@ -1,0 +1,6 @@
+.DS_Store
+__pycache__/
+.databricks/
+.ipynb_checkpoints/
+*.pyc
+.env
